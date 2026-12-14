@@ -2,6 +2,14 @@
 
 <!-- version list -->
 
+## v1.6.0 (2026-12-14)
+
+### Features
+
+- Added support for optional dependencies
+  ([`6a05d2e`](https://github.com/dduxx/buildscad/commit/6a05d2ec873d39aded416f6d5c6a121790154077))
+
+
 ## v1.5.0 (2026-10-20)
 
 ### Features
