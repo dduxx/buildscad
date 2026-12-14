@@ -514,3 +514,24 @@ def test_is_experimental_enabled_case_insensitive(project_root):
         f"{PROP_PROJECT}=test\n{PROP_ENABLE_EXPERIMENTAL}=True\n"
     )
     assert is_experimental_enabled(project_root=project_root) is True
+
+
+def test_load_deps_accepts_optional_flags(project_root):
+    deps = [
+        {
+            "url": "https://github.com/test/repo",
+            "ref": "v1.0",
+            "is_optional_dep": True,
+            "include_optional_deps": False,
+        }
+    ]
+    write_deps(deps, project_root)
+    loaded = load_deps(project_root)
+    assert loaded == deps
+
+
+@pytest.mark.parametrize("key", ["is_optional_dep", "include_optional_deps"])
+def test_load_deps_rejects_non_boolean_optional_flags(project_root, key):
+    write_deps([{"url": "https://github.com/test/repo", "ref": "v1.0", key: "yes"}], project_root)
+    with pytest.raises(BuildscadInvalidProperty, match=f"'{key}' must be a boolean"):
+        load_deps(project_root)

@@ -306,3 +306,145 @@ def test_install_all_dependencies_no_version_requirement(tmp_path):
 
     top_deps_dir = tmp_path / "dependencies"
     assert top_deps_dir.joinpath("authorA:depA:v1").exists()
+
+
+def test_install_all_dependencies_skips_optional_sub_dep_by_default(tmp_path):
+    deps = [{"url": "https://github.com/authorA/depA", "ref": "v1"}]
+    sub_deps = [
+        {"url": "https://github.com/authorB/optional", "ref": "v2", "is_optional_dep": True},
+        {"url": "https://github.com/authorC/required", "ref": "v3"},
+    ]
+
+    def side_effect(url, ref, project_root, ignore_cache=False):
+        dep_path = _mock_install_dependency(url, ref, project_root, ignore_cache)
+        if ref == "v1":
+            dep_path.joinpath("buildscad.properties").write_text("BUILDSCAD_PROJECT=depA\n")
+            dep_path.joinpath("deps.json").write_text(json.dumps(sub_deps))
+        return dep_path
+
+    with patch("buildscad.dependencies.install_dependency", side_effect=side_effect):
+        with patch("buildscad.dependencies.get_openscad_path", return_value="openscad"):
+            install_all_dependencies(deps, tmp_path)
+
+    top_deps_dir = tmp_path / "dependencies"
+    assert top_deps_dir.joinpath("authorA:depA:v1").exists()
+    assert top_deps_dir.joinpath("authorC:required:v3").exists()
+    assert not top_deps_dir.joinpath("authorB:optional:v2").exists()
+
+
+def test_install_all_dependencies_includes_optional_sub_dep_when_enabled(tmp_path):
+    deps = [
+        {
+            "url": "https://github.com/authorA/depA",
+            "ref": "v1",
+            "include_optional_deps": True,
+        }
+    ]
+    sub_deps = [
+        {"url": "https://github.com/authorB/optional", "ref": "v2", "is_optional_dep": True},
+        {"url": "https://github.com/authorC/required", "ref": "v3"},
+    ]
+
+    def side_effect(url, ref, project_root, ignore_cache=False):
+        dep_path = _mock_install_dependency(url, ref, project_root, ignore_cache)
+        if ref == "v1":
+            dep_path.joinpath("buildscad.properties").write_text("BUILDSCAD_PROJECT=depA\n")
+            dep_path.joinpath("deps.json").write_text(json.dumps(sub_deps))
+        return dep_path
+
+    with patch("buildscad.dependencies.install_dependency", side_effect=side_effect):
+        with patch("buildscad.dependencies.get_openscad_path", return_value="openscad"):
+            install_all_dependencies(deps, tmp_path)
+
+    top_deps_dir = tmp_path / "dependencies"
+    assert top_deps_dir.joinpath("authorB:optional:v2").exists()
+    assert top_deps_dir.joinpath("authorC:required:v3").exists()
+
+    sub_dep_dir = top_deps_dir.joinpath("authorA:depA:v1", "dependencies")
+    assert sub_dep_dir.joinpath("authorB:optional:v2").is_symlink()
+
+
+def test_install_all_dependencies_skips_optional_root_dep_by_default(tmp_path):
+    deps = [
+        {"url": "https://github.com/authorA/optional", "ref": "v1", "is_optional_dep": True},
+        {"url": "https://github.com/authorB/required", "ref": "v2"},
+    ]
+
+    with patch("buildscad.dependencies.install_dependency", side_effect=_mock_install_dependency):
+        with patch("buildscad.dependencies.get_openscad_path", return_value="openscad"):
+            install_all_dependencies(deps, tmp_path)
+
+    top_deps_dir = tmp_path / "dependencies"
+    assert not top_deps_dir.joinpath("authorA:optional:v1").exists()
+    assert top_deps_dir.joinpath("authorB:required:v2").exists()
+
+
+def test_install_all_dependencies_includes_optional_root_dep_with_flag(tmp_path):
+    deps = [
+        {"url": "https://github.com/authorA/optional", "ref": "v1", "is_optional_dep": True},
+        {"url": "https://github.com/authorB/required", "ref": "v2"},
+    ]
+
+    with patch("buildscad.dependencies.install_dependency", side_effect=_mock_install_dependency):
+        with patch("buildscad.dependencies.get_openscad_path", return_value="openscad"):
+            install_all_dependencies(deps, tmp_path, include_optional=True)
+
+    top_deps_dir = tmp_path / "dependencies"
+    assert top_deps_dir.joinpath("authorA:optional:v1").exists()
+    assert top_deps_dir.joinpath("authorB:required:v2").exists()
+
+
+def test_install_all_dependencies_optional_opt_in_not_transitive(tmp_path):
+    deps = [
+        {
+            "url": "https://github.com/authorA/depA",
+            "ref": "v1",
+            "include_optional_deps": True,
+        }
+    ]
+    deps_by_url = {
+        "https://github.com/authorA/depA": [
+            {"url": "https://github.com/authorB/depB", "ref": "v2", "is_optional_dep": True}
+        ],
+        "https://github.com/authorB/depB": [
+            {"url": "https://github.com/authorC/optional", "ref": "v3", "is_optional_dep": True}
+        ],
+    }
+
+    def side_effect(url, ref, project_root, ignore_cache=False):
+        dep_path = _mock_install_dependency(url, ref, project_root, ignore_cache)
+        dep_path.joinpath("buildscad.properties").write_text("BUILDSCAD_PROJECT=test\n")
+        dep_path.joinpath("deps.json").write_text(json.dumps(deps_by_url[url]))
+        return dep_path
+
+    with patch("buildscad.dependencies.install_dependency", side_effect=side_effect):
+        with patch("buildscad.dependencies.get_openscad_path", return_value="openscad"):
+            install_all_dependencies(deps, tmp_path)
+
+    top_deps_dir = tmp_path / "dependencies"
+    assert top_deps_dir.joinpath("authorB:depB:v2").exists()
+    assert not top_deps_dir.joinpath("authorC:optional:v3").exists()
+
+
+def test_install_all_dependencies_optional_installed_when_also_required(tmp_path):
+    deps = [
+        {"url": "https://github.com/authorA/depA", "ref": "v1"},
+        {"url": "https://github.com/authorB/optional", "ref": "v2"},
+    ]
+    sub_deps = [
+        {"url": "https://github.com/authorB/optional", "ref": "v2", "is_optional_dep": True}
+    ]
+
+    def side_effect(url, ref, project_root, ignore_cache=False):
+        dep_path = _mock_install_dependency(url, ref, project_root, ignore_cache)
+        if ref == "v1":
+            dep_path.joinpath("buildscad.properties").write_text("BUILDSCAD_PROJECT=depA\n")
+            dep_path.joinpath("deps.json").write_text(json.dumps(sub_deps))
+        return dep_path
+
+    with patch("buildscad.dependencies.install_dependency", side_effect=side_effect):
+        with patch("buildscad.dependencies.get_openscad_path", return_value="openscad"):
+            install_all_dependencies(deps, tmp_path)
+
+    top_deps_dir = tmp_path / "dependencies"
+    assert top_deps_dir.joinpath("authorB:optional:v2").exists()

@@ -120,13 +120,37 @@ A JSON array of dependencies. Each entry specifies a GitHub URL and a git ref (b
 ]
 ```
 
+Each entry also supports two optional boolean attributes for optional dependencies:
+
+| Attribute | Default | Description |
+|-----------|---------|-------------|
+| `is_optional_dep` | `false` | Marks this dependency as optional. It is only installed when a consumer opts in. |
+| `include_optional_deps` | `false` | When this dependency is installed, also install its optional sub-dependencies. |
+
+```json
+[
+  {
+    "url": "https://github.com/example/lib",
+    "ref": "v1.0.0",
+    "include_optional_deps": true
+  },
+  {
+    "url": "https://github.com/example/extra-features",
+    "ref": "v1.0.0",
+    "is_optional_dep": true
+  }
+]
+```
+
+Optional dependencies let a project ship features that are not required. A consumer only downloads them when it sets `include_optional_deps: true` on the dependency that declares them. Optional dependencies declared in the top-level project's own `deps.json` are skipped unless `buildscad pull --include-optional` or `buildscad build --include-optional` is used.
+
 ## Commands
 
 | Command | Description |
 |---------|-------------|
 | `buildscad init [--name NAME]` | Initialize a new project. Creates `buildscad.properties`, `deps.json`, `scad/`, and `.gitignore`. If `--name` is provided, a new directory is created with that name. If omitted, the current working directory is initialized in place and its name is used as the project name. |
-| `buildscad pull [--ignore-cache]` | Download dependencies from `deps.json` into `dependencies/`. `--ignore-cache` forces re-download of existing dependencies. |
-| `buildscad build [-t TYPE] [-a ASSEMBLY] [-f FILTER] [-mt N]` | Build all configured assemblies into output files in `build/<type>/`. Defaults to `stl`, or uses `BUILDSCAD_OUTPUT_FORMAT` if set. CLI `--type` takes precedence over the property. Automatically pulls dependencies first. Supported types: `stl`, `3mf`, `amf`, `off`, `dxf`, `svg`, `png`, `csg`, `echo`, `ast`. Multiple `--type` flags can be specified. Use `-a/--assembly` to build specific assemblies instead of all configured assemblies. Multiple `-a` flags and comma-separated values are supported. Use `-f/--filter` to build only the assemblies from `BUILDSCAD_ASSEMBLIES` whose path matches a glob pattern (case-sensitive, path only). Ignored when `-a/--assembly` is provided. Use `-mt/--multithread` to set the number of parallel workers; overrides `BUILDSCAD_THREADS`. |
+| `buildscad pull [--ignore-cache] [--include-optional]` | Download dependencies from `deps.json` into `dependencies/`. `--ignore-cache` forces re-download of existing dependencies. `--include-optional` also installs optional dependencies declared in the project's own `deps.json`. |
+| `buildscad build [-t TYPE] [-a ASSEMBLY] [-f FILTER] [-mt N] [--include-optional]` | Build all configured assemblies into output files in `build/<type>/`. Defaults to `stl`, or uses `BUILDSCAD_OUTPUT_FORMAT` if set. CLI `--type` takes precedence over the property. Automatically pulls dependencies first. Supported types: `stl`, `3mf`, `amf`, `off`, `dxf`, `svg`, `png`, `csg`, `echo`, `ast`. Multiple `--type` flags can be specified. Use `-a/--assembly` to build specific assemblies instead of all configured assemblies. Multiple `-a` flags and comma-separated values are supported. Use `-f/--filter` to build only the assemblies from `BUILDSCAD_ASSEMBLIES` whose path matches a glob pattern (case-sensitive, path only). Ignored when `-a/--assembly` is provided. Use `-mt/--multithread` to set the number of parallel workers; overrides `BUILDSCAD_THREADS`. `--include-optional` also installs optional dependencies declared in the project's own `deps.json`. |
 | `buildscad clean [--keep-deps] [--keep-build]` | Remove the `dependencies/` folder and all build output. `--keep-deps` preserves dependencies. `--keep-build` preserves build output. |
 
 ## Assembly Variables
@@ -162,6 +186,8 @@ This passes `-D path=C:\models` and `-D name=part;v2` to OpenSCAD.
 Dependencies are stored in the `dependencies/` folder with the naming convention `author:project:ref`, where special characters in the ref are sanitized (e.g., `/` becomes `_`).
 
 If a dependency is itself a buildscad project (has both `buildscad.properties` and `deps.json`), its transitive dependencies are recursively resolved and stored in the top-level `dependencies/` folder. Relative symlinks are created in the sub-dependency's own `dependencies/` folder pointing back to the top-level copies.
+
+Optional dependencies are resolved per edge. A dependency entry marked `is_optional_dep: true` is skipped unless the project that declared it opted in with `include_optional_deps: true`. This opt-in applies only to that dependency's direct optional sub-dependencies; it does not propagate to deeper levels. An optional dependency skipped in one branch is still installed if it is also reachable as a required dependency elsewhere.
 
 Since each dependency's version is part of its directory name, multiple versions of the same library can coexist. Each sub-project uses whatever version it declares.
 

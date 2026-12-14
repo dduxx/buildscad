@@ -5,7 +5,15 @@ from pathlib import Path
 import logging
 from buildscad.config import DEP_DIR, DEPS_FILE, PROPERTIES_FILE, PROP_OPENSCAD_VERSION
 from buildscad.config import load_deps as config_load_deps
-from buildscad.config import load_properties, get_openscad_path
+from buildscad.config import (
+    load_properties,
+    get_openscad_path,
+    dep_is_optional,
+    dep_includes_optional,
+    DEP_URL,
+    DEP_REF,
+    DEP_DEFAULT_REF,
+)
 from buildscad.error import (
     BuildscadInvalidGitHubUrl,
     BuildscadCloneFailed,
@@ -114,6 +122,7 @@ def install_all_dependencies(
     ignore_cache: bool = False,
     seen: set | None = None,
     stack: list | None = None,
+    include_optional: bool = False,
 ) -> list[Path]:
     if seen is None:
         seen = set()
@@ -124,9 +133,13 @@ def install_all_dependencies(
     openscad_path = get_openscad_path(project_root)
 
     for dep in deps:
-        url = dep["url"]
-        ref = dep.get("ref", "main")
+        url = dep[DEP_URL]
+        ref = dep.get(DEP_REF, DEP_DEFAULT_REF)
         key = f"{url}:{ref}"
+
+        if dep_is_optional(dep) and not include_optional:
+            logger.debug(f"Skipping optional dependency: {key}")
+            continue
 
         if key in stack:
             raise BuildscadCircularDependency(
@@ -160,10 +173,21 @@ def install_all_dependencies(
                 )
 
             try:
+                include_sub_optional = dep_includes_optional(dep)
                 sub_deps = config_load_deps(path)
-                if sub_deps:
+                if include_sub_optional:
+                    effective_sub_deps = sub_deps
+                else:
+                    effective_sub_deps = [d for d in sub_deps if not dep_is_optional(d)]
+
+                if effective_sub_deps:
                     sub_installed = install_all_dependencies(
-                        sub_deps, project_root, ignore_cache, seen, stack
+                        sub_deps,
+                        project_root,
+                        ignore_cache,
+                        seen,
+                        stack,
+                        include_optional=include_sub_optional,
                     )
                     _create_symlink(path, project_root)
                     installed.extend(sub_installed)
