@@ -136,8 +136,13 @@ def init(name):
 
 @cli.command()
 @click.option("--ignore-cache", is_flag=True, help="Force re-download of existing dependencies.")
+@click.option(
+    "--include-optional",
+    is_flag=True,
+    help="Also install optional dependencies declared in this project's deps.json.",
+)
 @handle_errors
-def pull(ignore_cache):
+def pull(ignore_cache, include_optional):
     """Install project dependencies."""
 
     project_root = get_project_root()
@@ -148,7 +153,7 @@ def pull(ignore_cache):
         return
 
     logger.info(f"Installing {len(deps)} dependencies...")
-    install_all_dependencies(deps, project_root, ignore_cache)
+    install_all_dependencies(deps, project_root, ignore_cache, include_optional=include_optional)
     logger.info(f"Done installing {len(deps)} dependencies.")
 
 
@@ -207,8 +212,13 @@ def clean(keep_deps, keep_build):
     default=None,
     help="Filter assemblies by a glob pattern matched against the assembly path. Only applies to assemblies from BUILDSCAD_ASSEMBLIES. Ignored when --assembly is provided.",
 )
+@click.option(
+    "--include-optional",
+    is_flag=True,
+    help="Also install optional dependencies declared in this project's deps.json.",
+)
 @handle_errors
-def build(output_types, cli_assemblies, multithread, filter_str):
+def build(output_types, cli_assemblies, multithread, filter_str, include_optional):
     """Build assemblies into output files."""
 
     project_root = get_project_root()
@@ -218,7 +228,7 @@ def build(output_types, cli_assemblies, multithread, filter_str):
     deps = load_deps(project_root)
     if deps:
         logger.info("Installing dependencies...")
-        install_all_dependencies(deps, project_root)
+        install_all_dependencies(deps, project_root, include_optional=include_optional)
         logger.info("Dependencies ready.")
 
     if cli_assemblies:

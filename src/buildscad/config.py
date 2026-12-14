@@ -72,6 +72,12 @@ BUILD_DIR = "build"
 DEP_DIR = "dependencies"
 DEPS_FILE = "deps.json"
 
+DEP_URL = "url"
+DEP_REF = "ref"
+DEP_DEFAULT_REF = "main"
+DEP_IS_OPTIONAL = "is_optional_dep"
+DEP_INCLUDE_OPTIONAL = "include_optional_deps"
+
 PROPERTIES_FILE = "buildscad.properties"
 DEFAULT_MAIN_FILE = "main.scad"
 GITIGNORE_FILE = ".gitignore"
@@ -297,6 +303,25 @@ def get_assemblies(project_root: Path | None = None) -> list[Assembly]:
     return [parse_assembly(a) for a in assemblies_str.split(",") if a.strip()]
 
 
+def dep_is_optional(dep: dict) -> bool:
+    return dep.get(DEP_IS_OPTIONAL, False) is True
+
+
+def dep_includes_optional(dep: dict) -> bool:
+    return dep.get(DEP_INCLUDE_OPTIONAL, False) is True
+
+
+def _validate_dep(dep: dict, index: int) -> None:
+    if not isinstance(dep, dict):
+        raise BuildscadInvalidProperty(f"{DEPS_FILE} entry {index} must be a JSON object")
+
+    for key in (DEP_IS_OPTIONAL, DEP_INCLUDE_OPTIONAL):
+        if key in dep and not isinstance(dep[key], bool):
+            raise BuildscadInvalidProperty(
+                f"{DEPS_FILE} entry {index} attribute '{key}' must be a boolean"
+            )
+
+
 def load_deps(project_root: Path | None = None) -> list[dict]:
     if project_root is None:
         project_root = get_project_root()
@@ -311,6 +336,9 @@ def load_deps(project_root: Path | None = None) -> list[dict]:
 
     if not isinstance(deps, list):
         raise BuildscadInvalidProperty(f"{DEPS_FILE} must contain a JSON array")
+
+    for index, dep in enumerate(deps):
+        _validate_dep(dep, index)
 
     return deps
 
